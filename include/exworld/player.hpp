@@ -58,6 +58,7 @@ public:
     [[nodiscard]] exgine::Vec3 position(const exgine::Runtime& runtime) const;
 
 private:
+    friend class SaveSystem;
     exgine::EntityId entity_ = exgine::invalid_entity;
     exgine::CharacterId character_ = exgine::invalid_character;
     exgine::EntityId vehicle_ = exgine::invalid_entity;

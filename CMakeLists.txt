@@ -49,6 +49,17 @@ target_include_directories(exworld PRIVATE
 
 target_link_libraries(exworld PRIVATE exgine_core)
 
+include(CTest)
+if(BUILD_TESTING)
+  add_executable(exworld_save_tests tests/save_tests.cpp src/save.cpp src/player.cpp src/wanted.cpp)
+  target_include_directories(exworld_save_tests PRIVATE include)
+  target_link_libraries(exworld_save_tests PRIVATE exgine_core)
+  target_compile_options(exworld_save_tests PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-UNDEBUG>
+    $<$<CXX_COMPILER_ID:MSVC>:/UNDEBUG>)
+  add_test(NAME exworld_save_tests COMMAND exworld_save_tests)
+endif()
+
 add_custom_command(TARGET exworld POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory
     ${CMAKE_CURRENT_SOURCE_DIR}/content

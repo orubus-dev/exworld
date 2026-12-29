@@ -1,5 +1,6 @@
 #include "exworld/save.hpp"
 
+#include <cmath>
 #include <cstring>
 #include <fstream>
 
@@ -51,7 +52,7 @@ std::vector<std::uint8_t> SaveSystem::save(const Player& player, const WantedSys
     put_f32(b, pos.x);
     put_f32(b, pos.y);
     put_f32(b, pos.z);
-    put_f32(b, 0.f); // yaw placeholder
+    put_f32(b, player.yaw_);
     b.push_back(static_cast<std::uint8_t>(player.mode()));
     put_u64(b, static_cast<std::uint64_t>(player.current_vehicle()));
     put_u64(b, static_cast<std::uint64_t>(player.current_building()));
@@ -86,7 +87,19 @@ bool SaveSystem::load(const std::vector<std::uint8_t>& bytes, Player& player,
     if (p >= bytes.size()) return false;
     const auto wlevel = static_cast<WantedLevel>(bytes[p++]);
 
-    if (!get_f64(bytes, p, world_time)) return false;
+    double saved_time;
+    if (!get_f64(bytes, p, saved_time) || !std::isfinite(saved_time)
+        || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)
+        || !std::isfinite(yaw) || !std::isfinite(heat) || heat < 0.f || heat > 100.f
+        || mode > PlayerMode::InsideBuilding || wlevel > WantedLevel::Level5) return false;
+
+    const bool vehicle_mode = mode == PlayerMode::EnteringVehicle
+        || mode == PlayerMode::InVehicle || mode == PlayerMode::ExitingVehicle;
+    const bool building_mode = mode == PlayerMode::EnteringBuilding || mode == PlayerMode::InsideBuilding;
+    const auto* vehicle = runtime.state().entities.get(veh);
+    const auto* building = runtime.state().entities.get(bld);
+    if (vehicle_mode && (!vehicle || vehicle->kind != exgine::NodeKind::Vehicle)) return false;
+    if (building_mode && (!building || building->kind != exgine::NodeKind::Building)) return false;
 
     // Apply transform
     auto* e = runtime.state().entities.get(player.entity());
@@ -96,11 +109,15 @@ bool SaveSystem::load(const std::vector<std::uint8_t>& bytes, Player& player,
         e->transform.z = z;
     }
 
+    player.yaw_ = yaw;
+    player.vehicle_ = vehicle_mode ? veh : exgine::invalid_entity;
+    player.building_ = building_mode ? bld : exgine::invalid_entity;
+    // Version 1 has no transition clock. Finish pending transitions on the next update.
+    player.enter_timer_ = player.exit_timer_ = 0.f;
     player.set_mode(mode);
-    wanted.set_level(wlevel);
-    // heat is derived from level in set_level; fine for v1
-
-    (void)veh; (void)bld; (void)heat; (void)yaw;
+    wanted.reset();
+    wanted.add_heat(heat);
+    world_time = saved_time;
     return true;
 }
 
